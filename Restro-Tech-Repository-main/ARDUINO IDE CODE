@@ -1,0 +1,70 @@
+#include <WiFi.h>
+#include <WebServer.h>
+#include <ESP32Servo.h>
+
+// ESP32 Local Hotspot (Access Point) Credentials
+const char* ap_ssid = "ESP32_Controller";
+const char* ap_password = "12345678";
+
+// Pin Definitions
+const int servoPin   = 19;
+const int trigPin    = 5;
+const int echoPin    = 18;
+const int yellowPin  = 25;
+const int bluePin    = 26;
+const int greenPin   = 27;
+const int buzzerPin  = 14;
+const int redPin     = 32;
+const int buttonPin  = 33;
+
+// Configuration Constants
+const int detectionDistanceCm = 15; // Trigger Phase 2 when object < 15 cm
+
+// Servo Angles (Swap 0 and 90 if your flag horn moves the wrong way)
+const int flagDownAngle = 0;
+const int flagUpAngle   = 90;
+
+Servo myServo;
+WebServer server(80);
+
+// System State Variables
+int currentPhase = 1;          // 1 = Resting, 2 = Flag Up (Auto), 3 = Delivery (Flag Down)
+bool paymentConfirmed = false;
+unsigned long lastPingTime = 0;
+long latestDistance = -1;
+
+// Independent Red LED Button Variables
+bool redLedState = false;
+int lastButtonState = HIGH;
+unsigned long lastDebounceTime = 0;
+
+// Live Local Web Dashboard
+const char index_html[] PROGMEM = R"rawliteral(
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { font-family: sans-serif; text-align: center; margin-top: 40px; background: #121212; color: white; }
+    .card { background: #1e1e1e; max-width: 340px; margin: 16px auto; padding: 18px; border-radius: 12px; }
+    .banner {
+      background: #1b4332; color: #74c69d; border: 1px solid #40916c;
+      padding: 14px; border-radius: 10px; font-size: 20px; font-weight: bold;
+      margin-bottom: 12px; display: none;
+    }
+    .waiting { color: #f4a261; font-size: 17px; font-weight: bold; margin-bottom: 10px; }
+    button {
+      font-size: 16px; padding: 14px 20px; margin: 6px; border: none; border-radius: 10px;
+      color: white; cursor: pointer; width: 88%;
+    }
+    .btn-green { background: #28a745; }
+    .btn-red { background: #dc3545; }
+    .btn-gray { background: #555; }
+    h2 { margin-bottom: 6px; }
+    p { font-size: 16px; color: #ccc; margin: 8px 0; }
+  </style>
+</head>
+<body>
+  <h2>ESP32 Automation Monitor</h2>
+
+  <div class="card">
